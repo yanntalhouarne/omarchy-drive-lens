@@ -69,6 +69,20 @@ function resolveEjectConfirm(armedKey, diskPath) {
   return { execute: false, nextArmedKey: key }
 }
 
+function buildOpenTermArgs(mountPath) {
+  var p = sanitizeMountPath(mountPath)
+  if (!p) return null
+  return ["xdg-terminal-exec", "--dir=" + p]
+}
+
+function formatRate(bytesPerSec) {
+  var b = Number(bytesPerSec) || 0
+  if (b < 10240) return "" // < 10 KiB/s -> idle
+  if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(1) + " GB/s"
+  if (b >= 1024 * 1024) return (b >= 100 * 1024 * 1024 ? Math.round(b / (1024 * 1024)) : (b / (1024 * 1024)).toFixed(1)) + " MB/s"
+  return Math.round(b / 1024) + " KB/s"
+}
+
 function formatBytes(rawBytes) {
   var b = Number(rawBytes) || 0
   if (b <= 0) return "0 B"
@@ -119,7 +133,11 @@ function buildDemoState() {
   var GiB = 1024 * 1024 * 1024
   var TiB = 1024 * GiB
   return {
-    tools: { udisksctl: true },
+    tools: { udisksctl: true, terminal: true },
+    ioRates: {
+      sdb: { readBps: 0, writeBps: 148 * 1024 * 1024 },
+      nvme0n1: { readBps: 42 * 1024 * 1024, writeBps: 18 * 1024 * 1024 }
+    },
     removable: [
       {
         path: "/dev/sdb", kname: "sdb", model: "SanDisk Extreme Pro 1TB", transport: "USB",

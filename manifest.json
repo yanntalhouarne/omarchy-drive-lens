@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.yanntalhouarne.drive-lens",
   "name": "DriveLens",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Yann Talhouarne",
   "license": "MIT",
-  "description": "Unprivileged USB/removable drive safe-eject, NVMe/SATA thermal monitor, and SMB/NFS/SSHFS network mounts cockpit for Omarchy",
+  "description": "Unprivileged USB/removable drive safe-eject, live disk R/W throughput, NVMe/SATA thermal monitor, and SMB/NFS/SSHFS network mounts cockpit for Omarchy",
   "homepage": "https://github.com/yanntalhouarne/omarchy-drive-lens",
   "repository": "https://github.com/yanntalhouarne/omarchy-drive-lens",
   "kinds": [
@@ -26,7 +26,8 @@
       "barDisplay": "icon",
       "refreshIntervalSec": 15,
       "warnTempC": 55,
-      "critTempC": 68
+      "critTempC": 68,
+      "desktopNotifications": false
     },
     "schema": [
       {
@@ -66,6 +67,13 @@
         "defaultValue": 68,
         "min": 50,
         "max": 95
+      },
+      {
+        "key": "desktopNotifications",
+        "type": "boolean",
+        "label": "Desktop notifications",
+        "description": "Send a desktop notification when a USB drive is safe to unplug or when a drive reaches critTempC.",
+        "defaultValue": false
       }
     ]
   }

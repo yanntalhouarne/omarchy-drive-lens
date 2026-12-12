@@ -19,6 +19,8 @@ Item {
   property int warnTempC: 55
   property int critTempC: 68
   property bool hasUdisks: true
+  property bool hasTerminal: true
+  property var ioRatesMap: ({})
 
   property var removableList: []
   property var internalList: []
@@ -41,6 +43,7 @@ Item {
   signal mountRequested(string devPath, string label)
   signal ejectRequested(string diskPath, string label)
   signal openMountRequested(string mountpoint)
+  signal openTermRequested(string mountpoint)
 
   implicitWidth: Style.space(556)
   implicitHeight: mainCol.implicitHeight
@@ -78,6 +81,17 @@ Item {
     if (v >= 95) return critCol
     if (v >= 85) return warnCol
     return accent
+  }
+
+  function _ioLabel(kname) {
+    var rec = (ioRatesMap && kname) ? ioRatesMap[String(kname)] : null
+    if (!rec) return ""
+    var r = Model.formatRate(rec.readBps)
+    var w = Model.formatRate(rec.writeBps)
+    if (r && w) return "R " + r + " · W " + w
+    if (w) return "W " + w
+    if (r) return "R " + r
+    return ""
   }
 
   function _handleEjectClick(diskPath, modelLabel) {
@@ -348,6 +362,17 @@ Item {
                   font.bold: true
                 }
 
+                Rectangle {
+                  visible: Boolean(popup._ioLabel(remCard.modelData.kname))
+                  radius: Style.space(3)
+                  color: Qt.rgba(popup.warnCol.r, popup.warnCol.g, popup.warnCol.b, 0.16)
+                  border.width: Style.spacing.hairline
+                  border.color: Qt.rgba(popup.warnCol.r, popup.warnCol.g, popup.warnCol.b, 0.45)
+                  implicitWidth: rioTxt.implicitWidth + Style.space(8)
+                  implicitHeight: Style.space(16)
+                  PlainText { id: rioTxt; anchors.centerIn: parent; text: popup._ioLabel(remCard.modelData.kname); color: popup.warnCol; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 2); font.bold: true }
+                }
+
                 Button {
                   visible: remCard.armed
                   text: strings.t("action.cancel")
@@ -423,6 +448,17 @@ Item {
                       accent: popup.accent
                       enabled: !popup.runningAction
                       onClicked: popup.mountRequested(partItem.modelData.path, partItem.modelData.label)
+                    }
+                    Button {
+                      visible: Boolean(partItem.modelData.mounted && partItem.modelData.mountpoint && popup.hasTerminal)
+                      text: strings.t("action.term")
+                      fontSize: Math.max(8, Style.font.caption - 2)
+                      bordered: true
+                      horizontalPadding: Style.space(6)
+                      verticalPadding: Style.space(1)
+                      foreground: popup.muted
+                      accent: popup.accent
+                      onClicked: popup.openTermRequested(partItem.modelData.mountpoint)
                     }
                     Button {
                       visible: Boolean(partItem.modelData.mounted && partItem.modelData.mountpoint)
@@ -524,6 +560,14 @@ Item {
                   color: popup.fg
                   font.family: Style.font.family
                   font.pixelSize: Style.font.caption
+                  font.bold: true
+                }
+                PlainText {
+                  visible: Boolean(popup._ioLabel(intCard.modelData.kname))
+                  text: popup._ioLabel(intCard.modelData.kname)
+                  color: popup.accent
+                  font.family: Style.font.family
+                  font.pixelSize: Math.max(8, Style.font.caption - 2)
                   font.bold: true
                 }
                 Rectangle {
@@ -644,6 +688,18 @@ Item {
                 spacing: 0
                 PlainText { width: parent.width; elide: Text.ElideRight; text: nmRow.modelData.mountpoint; color: popup.fg; font.family: Style.font.family; font.pixelSize: Style.font.caption; font.bold: true }
                 PlainText { width: parent.width; elide: Text.ElideRight; text: nmRow.modelData.source; color: popup.muted; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 2) }
+              }
+
+              Button {
+                visible: popup.hasTerminal
+                text: strings.t("action.term")
+                fontSize: Math.max(9, Style.font.caption - 1)
+                bordered: true
+                horizontalPadding: Style.space(7)
+                verticalPadding: Style.space(1)
+                foreground: popup.muted
+                accent: popup.accent
+                onClicked: popup.openTermRequested(nmRow.modelData.mountpoint)
               }
 
               Button {

@@ -214,7 +214,26 @@ def _is_removable_disk(disk: dict[str, Any]) -> bool:
     return rm or hotplug or (tran in REMOVABLE_TRANSPORTS)
 
 
-def parse_lsblk_devices(raw_json: str, sys_root: str = "/sys") -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def parse_diskstats(raw_text: str) -> dict[str, tuple[int, int]]:
+    """Parse /proc/diskstats into {kname: (read_bytes, write_bytes)} using 512-byte sectors."""
+    out: dict[str, tuple[int, int]] = {}
+    for line in (raw_text or "").splitlines():
+        parts = line.split()
+        if len(parts) < 10:
+            continue
+        kname = parts[2].strip()
+        if not SAFE_KNAME_RE.match(kname):
+            continue
+        if parts[5].isdigit() and parts[9].isdigit():
+            out[kname] = (int(parts[5]) * 512, int(parts[9]) * 512)
+    return out
+
+
+def parse_lsblk_devices(
+    raw_json: str,
+    sys_root: str = "/sys",
+    diskstats_map: dict[str, tuple[int, int]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     try:
         parsed = json.loads(raw_json or "{}")
     except ValueError:
@@ -287,6 +306,7 @@ def parse_lsblk_devices(raw_json: str, sys_root: str = "/sys") -> tuple[list[dic
         size_b = max(0, _parse_int(dev.get("size")))
         temp_c = _read_sysfs_disk_temp_c(kname, sys_root=sys_root)
         parts = flatten_parts(dev, dev_path)
+        io_r, io_w = (diskstats_map or {}).get(kname, (0, 0))
         entry = {
             "path": dev_path,
             "kname": kname,
@@ -294,6 +314,8 @@ def parse_lsblk_devices(raw_json: str, sys_root: str = "/sys") -> tuple[list[dic
             "transport": tran or ("NVME" if kname.startswith("nvme") else "DISK"),
             "sizeBytes": size_b,
             "tempC": temp_c,
+            "ioReadBytes": io_r,
+            "ioWriteBytes": io_w,
             "removable": _is_removable_disk(dev),
             "mountedCount": sum(1 for p in parts if p["mounted"]),
             "partitions": parts[:12],
@@ -352,12 +374,23 @@ def _query_lsblk() -> tuple[bool, str, str]:
     return True, out, ""
 
 
-def cmd_snapshot(mountinfo_path: str = "/proc/self/mountinfo", sys_root: str = "/sys") -> dict[str, Any]:
+def cmd_snapshot(
+    mountinfo_path: str = "/proc/self/mountinfo",
+    sys_root: str = "/sys",
+    diskstats_path: str = "/proc/diskstats",
+) -> dict[str, Any]:
     ok, raw_lsblk, err = _query_lsblk()
     if not ok:
         return {"ok": False, "error": err, "removable": [], "internal": [], "network": [], "summary": {}}
 
-    removable, internal = parse_lsblk_devices(raw_lsblk, sys_root=sys_root)
+    ds_map: dict[str, tuple[int, int]] = {}
+    try:
+        with open(diskstats_path, "r", encoding="utf-8", errors="replace") as fh:
+            ds_map = parse_diskstats(fh.read(256 * 1024))
+    except OSError:
+        ds_map = {}
+
+    removable, internal = parse_lsblk_devices(raw_lsblk, sys_root=sys_root, diskstats_map=ds_map)
     net_mounts: list[dict[str, Any]] = []
     try:
         with open(mountinfo_path, "r", encoding="utf-8", errors="replace") as fh:
@@ -371,7 +404,11 @@ def cmd_snapshot(mountinfo_path: str = "/proc/self/mountinfo", sys_root: str = "
 
     return {
         "ok": True,
-        "tools": {"udisksctl": bool(shutil.which("udisksctl"))},
+        "nowMs": int(time.monotonic() * 1000),
+        "tools": {
+            "udisksctl": bool(shutil.which("udisksctl")),
+            "terminal": bool(shutil.which("xdg-terminal-exec")),
+        },
         "removable": removable,
         "internal": internal,
         "network": net_mounts,

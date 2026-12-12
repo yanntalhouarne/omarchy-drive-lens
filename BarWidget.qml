@@ -20,12 +20,17 @@ BarWidget {
   readonly property int refreshIntervalSec: Math.max(5, Math.min(120, Math.round(Number(setting("refreshIntervalSec", 15)) || 15)))
   readonly property int warnTempC: Math.max(40, Math.min(80, Math.round(Number(setting("warnTempC", 55)) || 55)))
   readonly property int critTempC: Math.max(50, Math.min(95, Math.round(Number(setting("critTempC", 68)) || 68)))
+  readonly property bool desktopNotifications: setting("desktopNotifications", false) === true
 
-  property var toolsInfo: ({ udisksctl: true })
+  property var toolsInfo: ({ udisksctl: true, terminal: true })
   property var removableList: []
   property var internalList: []
   property var networkList: []
   property var summaryInfo: ({ removableCount: 0, removableMounted: 0, internalCount: 0, networkCount: 0, maxTempC: -1 })
+  property var prevIoByKname: ({})
+  property double prevSnapMs: 0
+  property var ioRatesMap: ({})
+  property string lastHotNotifySig: ""
 
   property bool loadingSnapshot: false
   property bool runningAction: false
@@ -39,6 +44,7 @@ BarWidget {
   readonly property var effectiveInternal: (demoMode && demoData) ? demoData.internal : internalList
   readonly property var effectiveNetwork: (demoMode && demoData) ? demoData.network : networkList
   readonly property var effectiveSummary: (demoMode && demoData) ? demoData.summary : summaryInfo
+  readonly property var effectiveIoRates: (demoMode && demoData) ? demoData.ioRates : ioRatesMap
 
   readonly property string barState: Model.computeBarState(effectiveSummary, warnTempC, critTempC)
   readonly property bool showBarPill: barDisplayMode === "pill" && !vertical
@@ -84,11 +90,52 @@ BarWidget {
 
   function _applySnapshot(d) {
     if (d.tools) root.toolsInfo = d.tools
-    root.removableList = d.removable || []
-    root.internalList = d.internal || []
+    var rem = d.removable || []
+    var intl = d.internal || []
+    // Compute live R/W bytes/sec delta from /proc/diskstats counters
+    var nowMs = Number(d.nowMs) || 0
+    var nextIo = {}
+    var nextRates = {}
+    var dtSec = (root.prevSnapMs > 0 && nowMs > root.prevSnapMs) ? ((nowMs - root.prevSnapMs) / 1000.0) : 0
+    var allDisks = rem.concat(intl)
+    for (var i = 0; i < allDisks.length; i++) {
+      var dk = allDisks[i]
+      if (!dk || !dk.kname) continue
+      var kn = String(dk.kname)
+      var rb = Number(dk.ioReadBytes) || 0
+      var wb = Number(dk.ioWriteBytes) || 0
+      nextIo[kn] = { r: rb, w: wb }
+      var prev = root.prevIoByKname ? root.prevIoByKname[kn] : null
+      if (prev && dtSec >= 0.5 && dtSec <= 180) {
+        var dr = Math.max(0, rb - (Number(prev.r) || 0)) / dtSec
+        var dw = Math.max(0, wb - (Number(prev.w) || 0)) / dtSec
+        if (dr >= 10240 || dw >= 10240) {
+          nextRates[kn] = { readBps: dr, writeBps: dw }
+        }
+      }
+    }
+    if (nowMs > 0) {
+      root.prevSnapMs = nowMs
+      root.prevIoByKname = nextIo
+      root.ioRatesMap = nextRates
+    }
+
+    root.removableList = rem
+    root.internalList = intl
     root.networkList = d.network || []
     if (d.summary) root.summaryInfo = d.summary
     root.lastError = ""
+
+    if (root.desktopNotifications && !root.demoMode && d.summary) {
+      var mt = Number(d.summary.maxTempC)
+      var sig = mt >= root.critTempC ? ("hot:" + mt) : ""
+      if (sig && sig !== root.lastHotNotifySig) {
+        root.lastHotNotifySig = sig
+        Quickshell.execDetached(["notify-send", "--app-name=DriveLens", "--", strings.t("plugin.name"), Model.truncateText(strings.t("notify.hotDrive").arg(mt), 140)])
+      } else if (!sig) {
+        root.lastHotNotifySig = ""
+      }
+    }
   }
 
   function open(tab) {
@@ -156,6 +203,18 @@ BarWidget {
     close()
   }
 
+  function openMountTerminal(rawPath) {
+    var argv = Model.buildOpenTermArgs(rawPath)
+    if (!argv) return
+    if (demoMode) {
+      _showToast(strings.t("toast.opened").arg(rawPath), false)
+      return
+    }
+    Quickshell.execDetached(argv)
+    _showToast(strings.t("toast.opened").arg(rawPath), false)
+    close()
+  }
+
   Component.onCompleted: {
     if (!demoMode) refreshSnapshot()
   }
@@ -169,7 +228,7 @@ BarWidget {
 
   Timer {
     id: pollTimer
-    interval: root.refreshIntervalSec * 1000
+    interval: root.popupOpen ? 3000 : (root.refreshIntervalSec * 1000)
     repeat: true
     running: !root.demoMode
     onTriggered: root.refreshSnapshot()
@@ -240,10 +299,11 @@ BarWidget {
       if (code === 0 && d && d.ok) {
         root._applySnapshot(d)
         var lbl = d.actionMessage || actionProc.label
-        root._showToast(
-          actionProc.kind === "eject" ? strings.t("toast.ejected").arg(lbl) : strings.t("toast.mounted").arg(lbl),
-          false
-        )
+        var msg = actionProc.kind === "eject" ? strings.t("toast.ejected").arg(lbl) : strings.t("toast.mounted").arg(lbl)
+        root._showToast(msg, false)
+        if (root.desktopNotifications && actionProc.kind === "eject") {
+          Quickshell.execDetached(["notify-send", "--app-name=DriveLens", "--", strings.t("plugin.name"), Model.truncateText(msg, 140)])
+        }
       } else {
         root.lastError = (d && d.error) ? String(d.error) : strings.t("error.requestFailed")
       }
@@ -368,6 +428,8 @@ BarWidget {
       warnTempC: root.warnTempC
       critTempC: root.critTempC
       hasUdisks: Boolean(root.effectiveTools && root.effectiveTools.udisksctl)
+      hasTerminal: Boolean(root.effectiveTools && root.effectiveTools.terminal !== false)
+      ioRatesMap: root.effectiveIoRates
       removableList: root.effectiveRemovable
       internalList: root.effectiveInternal
       networkList: root.effectiveNetwork
@@ -385,6 +447,7 @@ BarWidget {
       onMountRequested: function(dev, lbl) { root.mountDevice(dev, lbl) }
       onEjectRequested: function(disk, lbl) { root.ejectDevice(disk, lbl) }
       onOpenMountRequested: function(mp) { root.openMountpoint(mp) }
+      onOpenTermRequested: function(mp) { root.openMountTerminal(mp) }
     }
   }
 }

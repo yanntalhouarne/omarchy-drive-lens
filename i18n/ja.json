@@ -28,5 +28,7 @@
   "toast.mounted": "%1 をマウントしました",
   "toast.ejected": "%1 を安全に取り出しました",
   "toast.opened": "%1 を開きました",
+  "action.term": "端末",
+  "notify.hotDrive": "ドライブ温度が %1°C に達しました",
   "error.requestFailed": "ドライブ状態を取得できませんでした。"
 }

@@ -74,6 +74,9 @@ class DriveHelperTests(unittest.TestCase):
             nvme = [d for d in intl if d["kname"] == "nvme0n1"][0]
             self.assertEqual(nvme["tempC"], 44)
 
+            ds = dh.parse_diskstats(" 259 0 nvme0n1 10 0 2048 5 20 0 4096 8 0 0 0\n")
+            self.assertEqual(ds["nvme0n1"], (2048 * 512, 4096 * 512))
+
     def test_parse_network_mounts(self):
         sample = "\n".join([
             "25 1 0:23 / / rw,relatime - btrfs /dev/nvme0n1p2 rw",

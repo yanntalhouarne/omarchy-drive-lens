@@ -27,6 +27,10 @@ assert.equal(M.sanitizeDevPath("/etc/passwd"), "")
 assert.equal(M.sanitizeMountPath("/run/media/yann/USB"), "/run/media/yann/USB")
 assert.equal(M.sanitizeMountPath("/run/../etc"), "")
 assert.equal(M.sanitizeMountPath("relative/path"), "")
+assert.deepEqual(Array.from(M.buildOpenTermArgs("/run/media/yann/USB")), ["xdg-terminal-exec", "--dir=/run/media/yann/USB"])
+assert.equal(M.buildOpenTermArgs("../etc"), null)
+assert.equal(M.formatRate(1000), "")
+assert.equal(M.formatRate(148 * 1024 * 1024), "148 MB/s")
 
 // 2. Action-bound eject confirmation
 const step1 = M.resolveEjectConfirm("", "/dev/sdb")

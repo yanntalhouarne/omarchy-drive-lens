@@ -28,5 +28,7 @@
   "toast.mounted": "Monterede %1",
   "toast.ejected": "Skubbede %1 sikkert ud",
   "toast.opened": "Åbnede %1",
+  "action.term": "Term",
+  "notify.hotDrive": "Drevtemperatur nåede %1°C",
   "error.requestFailed": "Kunne ikke læse drevstatus."
 }

@@ -28,5 +28,7 @@
   "toast.mounted": "%1 eingebunden",
   "toast.ejected": "%1 sicher ausgeworfen",
   "toast.opened": "%1 geöffnet",
+  "action.term": "Term",
+  "notify.hotDrive": "Laufwerkstemperatur erreichte %1°C",
   "error.requestFailed": "Laufwerksstatus konnte nicht gelesen werden."
 }

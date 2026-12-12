@@ -28,5 +28,7 @@
   "toast.mounted": "%1 montado",
   "toast.ejected": "%1 expulsado de forma segura",
   "toast.opened": "Abierto %1",
+  "action.term": "Term",
+  "notify.hotDrive": "La temperatura del disco alcanzó %1°C",
   "error.requestFailed": "No se pudo consultar el estado de las unidades."
 }

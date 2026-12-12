@@ -28,5 +28,7 @@
   "toast.mounted": "Mounted %1",
   "toast.ejected": "Safely ejected %1",
   "toast.opened": "Opened %1",
+  "action.term": "Term",
+  "notify.hotDrive": "Drive temperature reached %1°C",
   "error.requestFailed": "Could not query drive status."
 }

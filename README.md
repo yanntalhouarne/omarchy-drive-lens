@@ -6,9 +6,9 @@ Unprivileged USB/removable drive safe-eject, NVMe/SATA thermal monitor, and netw
 
 ## Features
 
-- **Removable & USB Drives (`Removable` tab):** Detects attached USB/SD drives via `lsblk -J`, shows partition usage bars and filesystems, lets you mount unmounted partitions or open mounted folders in 1 click, and safely ejects drives (`udisksctl unmount` + `udisksctl power-off`) behind an action-bound 2-click confirmation.
-- **Internal Drives & Thermals (`Internal` tab):** Lists internal NVMe and SATA drives with live hardware temperatures read directly from Linux sysfs `hwmon` (`temp1_input`) alongside mounted partition usage bars.
-- **Network Mounts (`Network` tab):** Reads active SMB/CIFS, NFS, SSHFS, rclone, and DAVFS mounts from `/proc/self/mountinfo` with 1-click file manager open.
+- **Removable & USB Drives (`Removable` tab, `v1.1.0`):** Detects attached USB/SD drives via `lsblk -J`, shows live `/proc/diskstats` read/write throughput badges (so you see when a copy has finished flushing before ejecting), partition usage bars, 1-click Mount / File Manager / Terminal (`xdg-terminal-exec`), fast 3-second polling while open, and action-bound 2-click safe eject (`udisksctl unmount` + `udisksctl power-off`) with optional `desktopNotifications`.
+- **Internal Drives & Thermals (`Internal` tab):** Lists internal NVMe and SATA drives with live hardware temperatures read directly from Linux sysfs `hwmon`, live R/W throughput, and mounted partition usage bars.
+- **Network Mounts (`Network` tab):** Reads active SMB/CIFS, NFS, SSHFS, rclone, and DAVFS mounts from `/proc/self/mountinfo` with 1-click File Manager and Terminal launch.
 - **Selectable bar indicator:** Compact monochrome icon by default (turns accent when USB drives are attached, warning/urgent on hot drives), or toggle the inline `Icon` / `Pill` switcher in the header to show USB count or max NVMe temperature in the bar.
 - **7 built-in languages:** English, Danish, German, Spanish, French, Japanese, and Brazilian Portuguese.
 
