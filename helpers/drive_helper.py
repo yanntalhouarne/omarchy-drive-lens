@@ -244,9 +244,10 @@ def parse_lsblk_devices(raw_json: str, sys_root: str = "/sys") -> tuple[list[dic
                 parts.extend(flatten_parts(ch, parent_disk_path))
                 continue
             dev_path = str(ch.get("path") or (f"/dev/{ch.get('kname', '')}" if ch.get("kname") else "")).strip()
-            mp = str(ch.get("mountpoint") or "").strip()
+            all_mps = _collect_all_mountpoints(ch)
+            mp = str(ch.get("mountpoint") or (all_mps[0] if all_mps else "")).strip()
             fstype = clean_text(ch.get("fstype") or "", 16)
-            if not fstype and not mp and ch is not node:
+            if not fstype and not all_mps and ch is not node:
                 continue
             size_b = max(0, _parse_int(ch.get("size")))
             fssize = max(0, _parse_int(ch.get("fssize"))) or size_b
@@ -264,9 +265,10 @@ def parse_lsblk_devices(raw_json: str, sys_root: str = "/sys") -> tuple[list[dic
                 "totalBytes": fssize,
                 "usedPct": pct,
                 "mountpoint": mp,
-                "mounted": bool(mp),
+                "mountpoints": all_mps,
+                "mounted": bool(all_mps),
                 "readOnly": bool(ch.get("ro")),
-                "isProtected": mp in PROTECTED_MOUNTS,
+                "isProtected": any(m in PROTECTED_MOUNTS for m in all_mps),
             })
         return parts
 
@@ -343,7 +345,7 @@ def _query_lsblk() -> tuple[bool, str, str]:
     lsblk_bin = shutil.which("lsblk")
     if not lsblk_bin:
         return False, "", "lsblk is not installed."
-    cols = "NAME,KNAME,PATH,PKNAME,TYPE,TRAN,RM,HOTPLUG,MODEL,LABEL,FSTYPE,SIZE,MOUNTPOINT,FSUSED,FSSIZE,RO"
+    cols = "NAME,KNAME,PATH,PKNAME,TYPE,TRAN,RM,HOTPLUG,MODEL,LABEL,FSTYPE,SIZE,MOUNTPOINT,MOUNTPOINTS,FSUSED,FSSIZE,RO"
     rc, out, err = _run_bounded([lsblk_bin, "-J", "-b", "-o", cols], timeout=2.5)
     if rc != 0:
         return False, "", clean_text(err or "lsblk failed.", 120)
@@ -383,16 +385,78 @@ def cmd_snapshot(mountinfo_path: str = "/proc/self/mountinfo", sys_root: str = "
     }
 
 
-def _find_removable_target(dev_path: str, lsblk_raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-    """Return (parent_removable_disk, matching_partition_or_none) strictly among removable drives."""
-    removable, _ = parse_lsblk_devices(lsblk_raw)
-    for disk in removable:
-        if disk["path"] == dev_path:
-            return disk, None
-        for part in disk["partitions"]:
-            if part["path"] == dev_path:
-                return disk, part
+def _node_dev_path(node: dict[str, Any]) -> str:
+    p = str(node.get("path") or "").strip()
+    if p:
+        return p
+    kn = str(node.get("kname") or node.get("name") or "").strip()
+    return f"/dev/{kn}" if kn else ""
+
+
+def _node_own_mountpoints(node: dict[str, Any]) -> list[str]:
+    mps: list[str] = []
+    mp = node.get("mountpoint")
+    if isinstance(mp, str) and mp.strip():
+        mps.append(mp.strip())
+    for extra in node.get("mountpoints") or []:
+        if isinstance(extra, str) and extra.strip() and extra.strip() not in mps:
+            mps.append(extra.strip())
+    return mps
+
+
+def _find_raw_removable_disk(dev_path: str, lsblk_raw: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Locate (raw_disk_node, matching_node) strictly from the full uncapped lsblk tree."""
+    try:
+        parsed = json.loads(lsblk_raw or "{}")
+    except ValueError:
+        return None, None
+    bdevs = parsed.get("blockdevices") if isinstance(parsed, dict) else []
+    if not isinstance(bdevs, list):
+        return None, None
+
+    def find_descendant(node: dict[str, Any]) -> dict[str, Any] | None:
+        if _node_dev_path(node) == dev_path:
+            return node
+        for ch in node.get("children") or []:
+            if isinstance(ch, dict):
+                hit = find_descendant(ch)
+                if hit is not None:
+                    return hit
+        return None
+
+    for dev in bdevs:
+        if not isinstance(dev, dict):
+            continue
+        if str(dev.get("type") or "").lower() != "disk":
+            continue
+        kname = str(dev.get("kname") or dev.get("name") or "").strip()
+        if kname.startswith(("loop", "zram", "ram", "sr", "fd")):
+            continue
+        disk_path = _node_dev_path(dev)
+        if not is_safe_dev_path(disk_path):
+            continue
+        hit = find_descendant(dev)
+        if hit is not None:
+            if not _is_removable_disk(dev):
+                return None, None
+            return dev, hit
     return None, None
+
+
+def _collect_all_mounted_nodes(raw_disk: dict[str, Any]) -> list[tuple[str, list[str], str]]:
+    """Collect every mounted node across the entire uncapped disk hierarchy (bottom-up)."""
+    mounted: list[tuple[str, list[str], str]] = []
+
+    def walk(node: dict[str, Any]) -> None:
+        for ch in node.get("children") or []:
+            if isinstance(ch, dict):
+                walk(ch)
+        mps = _node_own_mountpoints(node)
+        if mps:
+            mounted.append((_node_dev_path(node), mps, str(node.get("type") or "").lower()))
+
+    walk(raw_disk)
+    return mounted
 
 
 def cmd_mount(dev_path: str) -> dict[str, Any]:
@@ -403,12 +467,12 @@ def cmd_mount(dev_path: str) -> dict[str, Any]:
     if not udisks:
         return {"ok": False, "error": "udisksctl is not installed."}
 
-    # Fail closed: live lsblk verification that target belongs to a removable drive
+    # Fail closed: live uncapped lsblk verification that target belongs to a removable drive
     ok, raw_lsblk, err = _query_lsblk()
     if not ok:
         return {"ok": False, "error": f"Refused mount: {err}"}
-    disk, part = _find_removable_target(target, raw_lsblk)
-    if not disk or (part and part.get("isProtected")):
+    raw_disk, hit_node = _find_raw_removable_disk(target, raw_lsblk)
+    if not raw_disk or not hit_node or _has_protected_mount(raw_disk):
         return {"ok": False, "error": "Refused mount: device is not an eligible removable drive."}
 
     rc, _, uerr = _run_bounded([udisks, "mount", "--no-user-interaction", "-b", target], timeout=8.0)
@@ -427,35 +491,53 @@ def cmd_eject(disk_or_part_path: str) -> dict[str, Any]:
     if not udisks:
         return {"ok": False, "error": "udisksctl is not installed."}
 
-    # Fail closed: live lsblk re-verification BEFORE unmounting or powering off!
+    # Fail closed: inspect the FULL uncapped lsblk tree (including all secondary mountpoints)
     ok, raw_lsblk, err = _query_lsblk()
     if not ok:
         return {"ok": False, "error": f"Refused eject: {err}"}
-    disk, _ = _find_removable_target(target, raw_lsblk)
-    if not disk:
+    raw_disk, _ = _find_raw_removable_disk(target, raw_lsblk)
+    if not raw_disk:
         return {"ok": False, "error": "Refused eject: device is not an eligible removable drive."}
-    for p in disk["partitions"]:
-        if p.get("isProtected"):
-            return {"ok": False, "error": "Refused eject: drive contains a protected system mountpoint."}
+    if _has_protected_mount(raw_disk):
+        return {"ok": False, "error": "Refused eject: drive contains a protected system mountpoint."}
 
-    # Unmount every mounted partition on this removable disk first
-    for p in disk["partitions"]:
-        if p["mounted"] and is_safe_dev_path(p["path"]):
-            rc, _, uerr = _run_bounded([udisks, "unmount", "--no-user-interaction", "-b", p["path"]], timeout=8.0)
-            if rc != 0:
-                return {"ok": False, "error": clean_text(uerr or f"Could not unmount {p['path']}.", 140)}
+    disk_path = _node_dev_path(raw_disk)
+    disk_label = clean_text(raw_disk.get("model") or raw_disk.get("kname") or disk_path, 44)
+    mounted_nodes = _collect_all_mounted_nodes(raw_disk)
+
+    # Refuse if any mounted descendant is an encrypted/LVM/non-allowlisted device we cannot safely unmount
+    for mpath, mps, mtype in mounted_nodes:
+        if not is_safe_dev_path(mpath) or mtype in ("crypt", "lvm"):
+            return {"ok": False, "error": f"Refused eject: mounted volume {clean_text(mpath or mps[0], 48)} requires manual unmount."}
+        if len(mps) > 1:
+            return {"ok": False, "error": f"Refused eject: {clean_text(mpath, 32)} has multiple active mountpoints ({len(mps)})."}
+
+    # Unmount every single mounted node across the entire uncapped hierarchy
+    for mpath, _, _ in mounted_nodes:
+        rc, _, uerr = _run_bounded([udisks, "unmount", "--no-user-interaction", "-b", mpath], timeout=8.0)
+        if rc != 0:
+            return {"ok": False, "error": clean_text(uerr or f"Could not unmount {mpath}.", 140)}
+
+    # Post-unmount fail-closed check: re-query lsblk and refuse power-off if ANY mount remains!
+    ok_post, raw_post, post_err = _query_lsblk()
+    if not ok_post:
+        return {"ok": False, "error": f"Refused power-off: could not verify unmounts ({post_err})."}
+    fresh_disk, _ = _find_raw_removable_disk(disk_path, raw_post)
+    if fresh_disk is not None:
+        remaining = _collect_all_mountpoints(fresh_disk)
+        if remaining:
+            return {"ok": False, "error": f"Refused power-off: filesystem still mounted at {clean_text(remaining[0], 64)}."}
 
     # Safely power off parent removable disk
-    rc_po, _, po_err = _run_bounded([udisks, "power-off", "--no-user-interaction", "-b", disk["path"]], timeout=8.0)
+    rc_po, _, po_err = _run_bounded([udisks, "power-off", "--no-user-interaction", "-b", disk_path], timeout=8.0)
     if rc_po != 0:
-        # Some SD card readers don't support power-off after successful unmount; still report cleanly
         snap = cmd_snapshot()
         snap["warning"] = clean_text(po_err, 120)
-        snap["actionMessage"] = disk["model"]
+        snap["actionMessage"] = disk_label
         return snap
 
     snap = cmd_snapshot()
-    snap["actionMessage"] = disk["model"]
+    snap["actionMessage"] = disk_label
     return snap
 
 

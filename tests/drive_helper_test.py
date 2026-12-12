@@ -109,6 +109,75 @@ class DriveHelperTests(unittest.TestCase):
             r4 = dh.cmd_mount("/dev/sda;echo hi")
             self.assertFalse(r4["ok"])
 
+    def test_eject_accounts_for_secondary_mountpoints_and_partitions_beyond_display_cap(self):
+        # 1. Secondary mountpoint in 'mountpoints' (including protected /home) MUST refuse eject
+        multi_mp_lsblk = json.dumps({
+            "blockdevices": [{
+                "name": "sdb", "kname": "sdb", "path": "/dev/sdb", "type": "disk",
+                "tran": "usb", "rm": True, "hotplug": True, "model": "MultiMount", "size": 64000000000,
+                "children": [{
+                    "name": "sdb1", "kname": "sdb1", "path": "/dev/sdb1", "type": "part",
+                    "fstype": "ext4", "size": 64000000000,
+                    "mountpoint": "/run/media/yann/USB",
+                    "mountpoints": ["/run/media/yann/USB", "/mnt/secondary"],
+                }],
+            }]
+        })
+        with mock.patch.object(dh, "_query_lsblk", return_value=(True, multi_mp_lsblk, "")), \
+             mock.patch.object(dh.shutil, "which", return_value="/usr/bin/udisksctl"), \
+             mock.patch.object(dh, "_run_bounded") as run_mock:
+            res = dh.cmd_eject("/dev/sdb")
+            self.assertFalse(res["ok"])
+            self.assertIn("multiple active mountpoints", res["error"])
+            run_mock.assert_not_called()
+
+        # 2. Disk with 15 partitions where partition #14 (beyond the 12-item UI cap) is mounted:
+        #    cmd_eject MUST unmount /dev/sdb14 before powering off!
+        parts_15 = []
+        for i in range(1, 16):
+            mp = "/run/media/yann/PART14" if i == 14 else None
+            parts_15.append({
+                "name": f"sdb{i}", "kname": f"sdb{i}", "path": f"/dev/sdb{i}", "type": "part",
+                "fstype": "ext4", "size": 1000000000, "mountpoint": mp, "mountpoints": [mp] if mp else [None],
+            })
+        before_15 = json.dumps({
+            "blockdevices": [{
+                "name": "sdb", "kname": "sdb", "path": "/dev/sdb", "type": "disk",
+                "tran": "usb", "rm": True, "hotplug": True, "model": "ManyParts", "size": 20000000000,
+                "children": parts_15,
+            }]
+        })
+        after_15 = json.dumps({
+            "blockdevices": [{
+                "name": "sdb", "kname": "sdb", "path": "/dev/sdb", "type": "disk",
+                "tran": "usb", "rm": True, "hotplug": True, "model": "ManyParts", "size": 20000000000,
+                "children": [{**p, "mountpoint": None, "mountpoints": [None]} for p in parts_15],
+            }]
+        })
+        calls: list[list[str]] = []
+
+        def fake_run(argv, timeout=8.0):
+            calls.append(argv)
+            return 0, "", ""
+
+        with mock.patch.object(dh, "_query_lsblk", side_effect=[(True, before_15, ""), (True, after_15, ""), (True, after_15, "")]), \
+             mock.patch.object(dh.shutil, "which", return_value="/usr/bin/udisksctl"), \
+             mock.patch.object(dh, "_run_bounded", side_effect=fake_run):
+            res2 = dh.cmd_eject("/dev/sdb")
+            self.assertTrue(res2["ok"], res2)
+            self.assertEqual(calls[0], ["/usr/bin/udisksctl", "unmount", "--no-user-interaction", "-b", "/dev/sdb14"])
+            self.assertEqual(calls[1], ["/usr/bin/udisksctl", "power-off", "--no-user-interaction", "-b", "/dev/sdb"])
+
+        # 3. If a mount still remains after unmount, power-off MUST be refused!
+        calls.clear()
+        with mock.patch.object(dh, "_query_lsblk", side_effect=[(True, before_15, ""), (True, before_15, "")]), \
+             mock.patch.object(dh.shutil, "which", return_value="/usr/bin/udisksctl"), \
+             mock.patch.object(dh, "_run_bounded", side_effect=fake_run):
+            res3 = dh.cmd_eject("/dev/sdb")
+            self.assertFalse(res3["ok"])
+            self.assertIn("Refused power-off", res3["error"])
+            self.assertEqual(len(calls), 1)  # unmount ran, power-off was NEVER called!
+
 
 if __name__ == "__main__":
     unittest.main()
