@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.yanntalhouarne.drive-lens",
+  "name": "DriveLens",
+  "version": "1.0.0",
+  "author": "Yann Talhouarne",
+  "license": "MIT",
+  "description": "Unprivileged USB/removable drive safe-eject, NVMe/SATA thermal monitor, and SMB/NFS/SSHFS network mounts cockpit for Omarchy",
+  "homepage": "https://github.com/yanntalhouarne/omarchy-drive-lens",
+  "repository": "https://github.com/yanntalhouarne/omarchy-drive-lens",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "DriveLens",
+    "description": "Safely mount and eject USB/removable drives via udisksctl, monitor internal NVMe/SATA temperatures from sysfs hwmon, and inspect network mounts from the Omarchy bar",
+    "category": "Hardware",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  },
+  "settings": {
+    "defaults": {
+      "barDisplay": "icon",
+      "refreshIntervalSec": 15,
+      "warnTempC": 55,
+      "critTempC": 68
+    },
+    "schema": [
+      {
+        "key": "barDisplay",
+        "type": "enum",
+        "label": "Bar indicator style",
+        "description": "Choose between a compact status-tinted icon or a detailed pill showing attached removable drives or drive temperature.",
+        "defaultValue": "icon",
+        "options": [
+          { "value": "icon", "label": "Compact icon only (accent when USB drives attached)" },
+          { "value": "pill", "label": "Detailed pill (show USB count or max drive temp)" }
+        ]
+      },
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "description": "How often DriveLens refreshes block device, temperature, and mount status.",
+        "defaultValue": 15,
+        "min": 5,
+        "max": 120
+      },
+      {
+        "key": "warnTempC",
+        "type": "integer",
+        "label": "Drive temperature warning threshold (°C)",
+        "description": "Highlight drives in amber when temperature reaches or exceeds this value.",
+        "defaultValue": 55,
+        "min": 40,
+        "max": 80
+      },
+      {
+        "key": "critTempC",
+        "type": "integer",
+        "label": "Drive temperature critical threshold (°C)",
+        "description": "Highlight drives in urgent red when temperature reaches or exceeds this value.",
+        "defaultValue": 68,
+        "min": 50,
+        "max": 95
+      }
+    ]
+  }
+}
