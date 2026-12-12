@@ -178,6 +178,27 @@ class DriveHelperTests(unittest.TestCase):
             self.assertIn("Refused power-off", res3["error"])
             self.assertEqual(len(calls), 1)  # unmount ran, power-off was NEVER called!
 
+        # 4. If post-unmount lookup returns no eligible disk (e.g. protected mount appeared or disk vanished),
+        #    power-off MUST fail closed and NEVER be called!
+        protected_appeared = json.dumps({
+            "blockdevices": [{
+                "name": "sdb", "kname": "sdb", "path": "/dev/sdb", "type": "disk",
+                "tran": "usb", "rm": True, "hotplug": True, "model": "ManyParts", "size": 20000000000,
+                "children": [{
+                    "name": "sdb1", "kname": "sdb1", "path": "/dev/sdb1", "type": "part",
+                    "fstype": "ext4", "size": 1000000000, "mountpoint": "/home", "mountpoints": ["/home"],
+                }],
+            }]
+        })
+        calls.clear()
+        with mock.patch.object(dh, "_query_lsblk", side_effect=[(True, before_15, ""), (True, protected_appeared, "")]), \
+             mock.patch.object(dh.shutil, "which", return_value="/usr/bin/udisksctl"), \
+             mock.patch.object(dh, "_run_bounded", side_effect=fake_run):
+            res4 = dh.cmd_eject("/dev/sdb")
+            self.assertFalse(res4["ok"])
+            self.assertIn("re-verified", res4["error"])
+            self.assertEqual(len(calls), 1)  # power-off NEVER called!
+
 
 if __name__ == "__main__":
     unittest.main()

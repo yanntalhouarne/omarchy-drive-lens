@@ -518,15 +518,16 @@ def cmd_eject(disk_or_part_path: str) -> dict[str, Any]:
         if rc != 0:
             return {"ok": False, "error": clean_text(uerr or f"Could not unmount {mpath}.", 140)}
 
-    # Post-unmount fail-closed check: re-query lsblk and refuse power-off if ANY mount remains!
+    # Post-unmount fail-closed check: re-query lsblk and refuse power-off if lookup fails or ANY mount remains!
     ok_post, raw_post, post_err = _query_lsblk()
     if not ok_post:
         return {"ok": False, "error": f"Refused power-off: could not verify unmounts ({post_err})."}
     fresh_disk, _ = _find_raw_removable_disk(disk_path, raw_post)
-    if fresh_disk is not None:
-        remaining = _collect_all_mountpoints(fresh_disk)
-        if remaining:
-            return {"ok": False, "error": f"Refused power-off: filesystem still mounted at {clean_text(remaining[0], 64)}."}
+    if fresh_disk is None:
+        return {"ok": False, "error": "Refused power-off: target drive could not be re-verified as an eligible removable disk."}
+    remaining = _collect_all_mountpoints(fresh_disk)
+    if remaining:
+        return {"ok": False, "error": f"Refused power-off: filesystem still mounted at {clean_text(remaining[0], 64)}."}
 
     # Safely power off parent removable disk
     rc_po, _, po_err = _run_bounded([udisks, "power-off", "--no-user-interaction", "-b", disk_path], timeout=8.0)
