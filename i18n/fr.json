@@ -22,6 +22,7 @@
   "removable.empty": "Aucun disque USB ou amovible connecté.",
   "removable.unmounted": "Non monté",
   "removable.readOnly": "RO",
+  "removable.usbSlow": "Disque USB 3 à vitesse USB 2 (%1) — rebranchez-le ou utilisez un port USB 3.",
   "internal.empty": "Aucun périphérique bloc interne trouvé.",
   "internal.noTemp": "N/D",
   "network.empty": "Aucun montage réseau SMB, NFS ou SSHFS actif.",

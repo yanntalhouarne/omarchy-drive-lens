@@ -22,6 +22,7 @@
   "removable.empty": "Keine USB- oder Wechseldatenträger angeschlossen.",
   "removable.unmounted": "Nicht eingebunden",
   "removable.readOnly": "RO",
+  "removable.usbSlow": "USB-3-Laufwerk läuft mit USB-2-Tempo (%1) — neu einstecken oder USB-3-Port nutzen.",
   "internal.empty": "Keine internen Blockgeräte gefunden.",
   "internal.noTemp": "k.A.",
   "network.empty": "Keine aktiven SMB-, NFS- oder SSHFS-Netzwerklaufwerke.",

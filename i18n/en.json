@@ -22,6 +22,7 @@
   "removable.empty": "No USB or removable drives attached.",
   "removable.unmounted": "Unmounted",
   "removable.readOnly": "RO",
+  "removable.usbSlow": "USB 3 drive running at USB 2 speed (%1) — reseat or try a USB 3 port.",
   "internal.empty": "No internal block devices found.",
   "internal.noTemp": "N/A",
   "network.empty": "No active SMB, NFS, or SSHFS network mounts.",

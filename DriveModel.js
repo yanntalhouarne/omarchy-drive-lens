@@ -83,6 +83,23 @@ function formatRate(bytesPerSec) {
   return Math.round(b / 1024) + " KB/s"
 }
 
+function formatUsbSpeed(mbps) {
+  var n = Number(mbps) || 0
+  if (n <= 0) return ""
+  if (n === 1.5) return "1.5 Mbps"
+  if (n < 1000) return Math.round(n) + " Mbps"
+  var gbps = n / 1000
+  return (gbps === Math.floor(gbps) ? String(gbps) : gbps.toFixed(1)) + " Gbps"
+}
+
+function isUsbSlow(drive) {
+  if (!drive || typeof drive !== "object") return false
+  if (drive.usbSlow === true) return true
+  var ver = parseFloat(drive.usbVersion)
+  var spd = Number(drive.usbSpeedMbps) || 0
+  return isFinite(ver) && ver >= 3 && spd > 0 && spd < 5000
+}
+
 function formatBytes(rawBytes) {
   var b = Number(rawBytes) || 0
   if (b <= 0) return "0 B"
@@ -133,7 +150,7 @@ function buildDemoState() {
   var GiB = 1024 * 1024 * 1024
   var TiB = 1024 * GiB
   return {
-    tools: { udisksctl: true, terminal: true },
+    tools: { udisksctl: true, terminal: true, udevadm: true },
     ioRates: {
       sdb: { readBps: 0, writeBps: 148 * 1024 * 1024 },
       nvme0n1: { readBps: 42 * 1024 * 1024, writeBps: 18 * 1024 * 1024 }
@@ -141,7 +158,7 @@ function buildDemoState() {
     removable: [
       {
         path: "/dev/sdb", kname: "sdb", model: "SanDisk Extreme Pro 1TB", transport: "USB",
-        sizeBytes: TiB, tempC: 34, removable: true, mountedCount: 1,
+        sizeBytes: TiB, tempC: 34, usbSpeedMbps: 10000, usbVersion: "3.20", usbSlow: false, removable: true, mountedCount: 1,
         partitions: [
           {
             path: "/dev/sdb1", parentDisk: "/dev/sdb", name: "sdb1", label: "BACKUPS_SSD",
@@ -152,7 +169,7 @@ function buildDemoState() {
       },
       {
         path: "/dev/sdc", kname: "sdc", model: "Kingston DataTraveler 64GB", transport: "USB",
-        sizeBytes: 64 * GiB, tempC: -1, removable: true, mountedCount: 0,
+        sizeBytes: 64 * GiB, tempC: -1, usbSpeedMbps: 480, usbVersion: "3.20", usbSlow: true, removable: true, mountedCount: 0,
         partitions: [
           {
             path: "/dev/sdc1", parentDisk: "/dev/sdc", name: "sdc1", label: "ARCH_ISO",

@@ -6,7 +6,7 @@ Unprivileged USB/removable drive safe-eject, NVMe/SATA thermal monitor, and netw
 
 ## Features
 
-- **Removable & USB Drives (`Removable` tab, `v1.1.0`):** Detects attached USB/SD drives via `lsblk -J`, shows live `/proc/diskstats` read/write throughput badges (so you see when a copy has finished flushing before ejecting), partition usage bars, 1-click Mount / File Manager / Terminal (`xdg-terminal-exec`), fast 3-second polling while open, and action-bound 2-click safe eject (`udisksctl unmount` + `udisksctl power-off`) with optional `desktopNotifications`.
+- **Removable & USB Drives (`Removable` tab, `v1.2.0`):** Instant block-device hotplug via `udevadm monitor`, negotiated USB link-speed badges (`10 Gbps`, `5 Gbps`, `480 Mbps`) with an automatic amber warning whenever a USB 3 drive falls back to USB 2 speed, live `/proc/diskstats` read/write throughput badges (so you see when a copy has finished flushing before ejecting), partition usage bars, 1-click Mount / File Manager / Terminal (`xdg-terminal-exec`), fast 3-second polling while open, and action-bound 2-click safe eject (`udisksctl unmount` + `udisksctl power-off`) with optional `desktopNotifications`.
 - **Internal Drives & Thermals (`Internal` tab):** Lists internal NVMe and SATA drives with live hardware temperatures read directly from Linux sysfs `hwmon`, live R/W throughput, and mounted partition usage bars.
 - **Network Mounts (`Network` tab):** Reads active SMB/CIFS, NFS, SSHFS, rclone, and DAVFS mounts from `/proc/self/mountinfo` with 1-click File Manager and Terminal launch.
 - **Selectable bar indicator:** Compact monochrome icon by default (turns accent when USB drives are attached, warning/urgent on hot drives), or toggle the inline `Icon` / `Pill` switcher in the header to show USB count or max NVMe temperature in the bar.
@@ -32,7 +32,7 @@ Unprivileged USB/removable drive safe-eject, NVMe/SATA thermal monitor, and netw
 
 - `python3` (standard library only, no third-party packages)
 - `lsblk` (from `util-linux`)
-- Optional: `udisksctl` (for unprivileged removable mount/eject), `xdg-open` (for opening mountpoints)
+- Optional: `udisksctl` (for unprivileged removable mount/eject), `udevadm` (instant USB hotplug detection), `xdg-open` (for opening mountpoints)
 
 ## Installation & Removal
 

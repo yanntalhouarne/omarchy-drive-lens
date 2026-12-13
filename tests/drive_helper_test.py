@@ -77,6 +77,56 @@ class DriveHelperTests(unittest.TestCase):
             ds = dh.parse_diskstats(" 259 0 nvme0n1 10 0 2048 5 20 0 4096 8 0 0 0\n")
             self.assertEqual(ds["nvme0n1"], (2048 * 512, 4096 * 512))
 
+    def test_read_sysfs_usb_speed_and_usb3_fallback_detection(self):
+        with tempfile.TemporaryDirectory() as fake_sys:
+            # USB 3.2 drive running at full 10 Gbps
+            usb_fast = os.path.join(fake_sys, "devices", "pci0", "usb2", "2-1")
+            blk_fast = os.path.join(usb_fast, "2-1:1.0", "host0", "target0", "block", "sdb")
+            os.makedirs(blk_fast)
+            Path(usb_fast, "speed").write_text("10000\n", encoding="utf-8")
+            Path(usb_fast, "version").write_text(" 3.20\n", encoding="utf-8")
+            os.makedirs(os.path.join(fake_sys, "block"), exist_ok=True)
+            os.symlink(blk_fast, os.path.join(fake_sys, "block", "sdb"))
+
+            info_fast = dh._read_sysfs_usb_info("sdb", sys_root=fake_sys)
+            self.assertEqual(info_fast["usbSpeedMbps"], 10000)
+            self.assertEqual(info_fast["usbVersion"], "3.20")
+            self.assertFalse(info_fast["usbSlow"])
+
+            # USB 3.2 drive negotiated down to USB 2.0 (480 Mbps) -> usbSlow=True!
+            usb_slow = os.path.join(fake_sys, "devices", "pci0", "usb1", "1-2")
+            blk_slow = os.path.join(usb_slow, "1-2:1.0", "host1", "target1", "block", "sdd")
+            os.makedirs(blk_slow)
+            Path(usb_slow, "speed").write_text("480\n", encoding="utf-8")
+            Path(usb_slow, "version").write_text(" 3.20\n", encoding="utf-8")
+            os.symlink(blk_slow, os.path.join(fake_sys, "block", "sdd"))
+
+            info_slow = dh._read_sysfs_usb_info("sdd", sys_root=fake_sys)
+            self.assertEqual(info_slow["usbSpeedMbps"], 480)
+            self.assertTrue(info_slow["usbSlow"])
+
+            # Pure USB 2.0 stick at 480 Mbps -> NOT slow!
+            usb2 = os.path.join(fake_sys, "devices", "pci0", "usb1", "1-3")
+            blk_usb2 = os.path.join(usb2, "1-3:1.0", "block", "sde")
+            os.makedirs(blk_usb2)
+            Path(usb2, "speed").write_text("480\n", encoding="utf-8")
+            Path(usb2, "version").write_text(" 2.00\n", encoding="utf-8")
+            os.symlink(blk_usb2, os.path.join(fake_sys, "block", "sde"))
+
+            info_usb2 = dh._read_sysfs_usb_info("sde", sys_root=fake_sys)
+            self.assertEqual(info_usb2["usbSpeedMbps"], 480)
+            self.assertFalse(info_usb2["usbSlow"])
+
+            # Symlink escaping sys_root MUST be rejected safely
+            outside = tempfile.mkdtemp()
+            try:
+                Path(outside, "speed").write_text("480\n", encoding="utf-8")
+                os.symlink(outside, os.path.join(fake_sys, "block", "sdf"))
+                self.assertEqual(dh._read_sysfs_usb_info("sdf", sys_root=fake_sys)["usbSpeedMbps"], 0)
+            finally:
+                Path(outside, "speed").unlink(missing_ok=True)
+                os.rmdir(outside)
+
     def test_parse_network_mounts(self):
         sample = "\n".join([
             "25 1 0:23 / / rw,relatime - btrfs /dev/nvme0n1p2 rw",

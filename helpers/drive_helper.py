@@ -184,6 +184,60 @@ def _read_sysfs_disk_temp_c(kname: str, sys_root: str = "/sys") -> int:
     return -1
 
 
+def _read_sysfs_usb_info(kname: str, sys_root: str = "/sys") -> dict[str, Any]:
+    """Walk sysfs upward from /sys/block/<kname> to find negotiated USB speed and version."""
+    empty: dict[str, Any] = {"usbSpeedMbps": 0, "usbVersion": "", "usbSlow": False}
+    kn = str(kname or "").strip()
+    if not SAFE_KNAME_RE.match(kn):
+        return empty
+    real_sys = os.path.realpath(sys_root)
+    start = os.path.join(sys_root, "block", kn)
+    if not os.path.exists(start):
+        return empty
+    cur = os.path.realpath(start)
+    for _ in range(16):
+        try:
+            if os.path.commonpath([cur, real_sys]) != real_sys:
+                return empty
+        except ValueError:
+            return empty
+        speed_path = os.path.join(cur, "speed")
+        if os.path.isfile(speed_path):
+            speed_mbps: float = 0.0
+            version_str = ""
+            try:
+                with open(speed_path, "r", encoding="utf-8", errors="replace") as fh:
+                    raw_s = fh.read(32).strip()
+                val = float(raw_s)
+                if val > 0 and val == val:
+                    speed_mbps = int(val) if val.is_integer() else round(val, 1)
+            except (OSError, ValueError):
+                speed_mbps = 0.0
+            ver_path = os.path.join(cur, "version")
+            if os.path.isfile(ver_path):
+                try:
+                    with open(ver_path, "r", encoding="utf-8", errors="replace") as fh:
+                        version_str = clean_text(fh.read(32), 12)
+                except OSError:
+                    version_str = ""
+            ver_num = 0.0
+            try:
+                ver_num = float(version_str)
+            except ValueError:
+                ver_num = 0.0
+            usb_slow = bool(ver_num >= 3.0 and speed_mbps > 0 and speed_mbps < 5000)
+            return {
+                "usbSpeedMbps": speed_mbps,
+                "usbVersion": version_str,
+                "usbSlow": usb_slow,
+            }
+        parent = os.path.dirname(cur)
+        if parent == cur or cur == real_sys:
+            break
+        cur = parent
+    return empty
+
+
 def _collect_all_mountpoints(node: dict[str, Any]) -> list[str]:
     mps: list[str] = []
     mp = node.get("mountpoint")
@@ -305,6 +359,7 @@ def parse_lsblk_devices(
         model = clean_text(dev.get("model") or kname, 44)
         size_b = max(0, _parse_int(dev.get("size")))
         temp_c = _read_sysfs_disk_temp_c(kname, sys_root=sys_root)
+        usb_info = _read_sysfs_usb_info(kname, sys_root=sys_root) if tran == "USB" else {"usbSpeedMbps": 0, "usbVersion": "", "usbSlow": False}
         parts = flatten_parts(dev, dev_path)
         io_r, io_w = (diskstats_map or {}).get(kname, (0, 0))
         entry = {
@@ -314,6 +369,9 @@ def parse_lsblk_devices(
             "transport": tran or ("NVME" if kname.startswith("nvme") else "DISK"),
             "sizeBytes": size_b,
             "tempC": temp_c,
+            "usbSpeedMbps": usb_info["usbSpeedMbps"],
+            "usbVersion": usb_info["usbVersion"],
+            "usbSlow": usb_info["usbSlow"],
             "ioReadBytes": io_r,
             "ioWriteBytes": io_w,
             "removable": _is_removable_disk(dev),
@@ -408,6 +466,7 @@ def cmd_snapshot(
         "tools": {
             "udisksctl": bool(shutil.which("udisksctl")),
             "terminal": bool(shutil.which("xdg-terminal-exec")),
+            "udevadm": bool(shutil.which("udevadm")),
         },
         "removable": removable,
         "internal": internal,

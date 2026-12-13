@@ -22,6 +22,7 @@
   "removable.empty": "USB またはリムーバブルドライブは接続されていません。",
   "removable.unmounted": "未マウント",
   "removable.readOnly": "RO",
+  "removable.usbSlow": "USB 3 ドライブが USB 2 速度 (%1) で接続中 — 挿し直すか USB 3 ポートを使用してください。",
   "internal.empty": "内蔵ブロックデバイスが見つかりません。",
   "internal.noTemp": "N/A",
   "network.empty": "有効な SMB / NFS / SSHFS ネットワークマウントはありません。",

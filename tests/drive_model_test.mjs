@@ -31,6 +31,14 @@ assert.deepEqual(Array.from(M.buildOpenTermArgs("/run/media/yann/USB")), ["xdg-t
 assert.equal(M.buildOpenTermArgs("../etc"), null)
 assert.equal(M.formatRate(1000), "")
 assert.equal(M.formatRate(148 * 1024 * 1024), "148 MB/s")
+assert.equal(M.formatUsbSpeed(0), "")
+assert.equal(M.formatUsbSpeed(1.5), "1.5 Mbps")
+assert.equal(M.formatUsbSpeed(480), "480 Mbps")
+assert.equal(M.formatUsbSpeed(5000), "5 Gbps")
+assert.equal(M.formatUsbSpeed(10000), "10 Gbps")
+assert.equal(M.isUsbSlow({ usbVersion: "3.20", usbSpeedMbps: 480 }), true)
+assert.equal(M.isUsbSlow({ usbVersion: "3.20", usbSpeedMbps: 10000 }), false)
+assert.equal(M.isUsbSlow({ usbVersion: "2.00", usbSpeedMbps: 480 }), false)
 
 // 2. Action-bound eject confirmation
 const step1 = M.resolveEjectConfirm("", "/dev/sdb")

@@ -345,11 +345,25 @@ Item {
                 spacing: Style.space(6)
 
                 Rectangle {
+                  readonly property string speedLbl: Model.formatUsbSpeed(remCard.modelData.usbSpeedMbps)
+                  readonly property bool slowUsb: Model.isUsbSlow(remCard.modelData)
                   radius: Style.space(3)
-                  color: Qt.rgba(popup.accent.r, popup.accent.g, popup.accent.b, 0.16)
+                  color: slowUsb
+                    ? Qt.rgba(popup.warnCol.r, popup.warnCol.g, popup.warnCol.b, 0.18)
+                    : Qt.rgba(popup.accent.r, popup.accent.g, popup.accent.b, 0.16)
+                  border.width: slowUsb ? Style.spacing.hairline : 0
+                  border.color: Qt.rgba(popup.warnCol.r, popup.warnCol.g, popup.warnCol.b, 0.50)
                   implicitWidth: trTxt.implicitWidth + Style.space(8)
                   implicitHeight: Style.space(16)
-                  PlainText { id: trTxt; anchors.centerIn: parent; text: remCard.modelData.transport; color: popup.accent; font.family: Style.font.family; font.pixelSize: Math.max(8, Style.font.caption - 2); font.bold: true }
+                  PlainText {
+                    id: trTxt
+                    anchors.centerIn: parent
+                    text: parent.speedLbl ? (remCard.modelData.transport + " · " + parent.speedLbl) : remCard.modelData.transport
+                    color: parent.slowUsb ? popup.warnCol : popup.accent
+                    font.family: Style.font.family
+                    font.pixelSize: Math.max(8, Style.font.caption - 2)
+                    font.bold: true
+                  }
                 }
 
                 PlainText {
@@ -398,6 +412,30 @@ Item {
                   accent: remCard.armed ? popup.warnCol : popup.accent
                   enabled: !popup.runningAction
                   onClicked: popup._handleEjectClick(remCard.modelData.path, remCard.modelData.model)
+                }
+              }
+
+              // USB 3 -> USB 2 fallback warning banner
+              Rectangle {
+                visible: Model.isUsbSlow(remCard.modelData)
+                width: parent.width
+                implicitHeight: slowTxt.implicitHeight + Style.space(8)
+                radius: Math.max(2, popup._cardRadius() - 3)
+                color: Qt.rgba(popup.warnCol.r, popup.warnCol.g, popup.warnCol.b, 0.12)
+                border.width: Style.spacing.hairline
+                border.color: Qt.rgba(popup.warnCol.r, popup.warnCol.g, popup.warnCol.b, 0.42)
+
+                PlainText {
+                  id: slowTxt
+                  anchors.left: parent.left
+                  anchors.right: parent.right
+                  anchors.verticalCenter: parent.verticalCenter
+                  anchors.margins: Style.space(6)
+                  wrapMode: Text.WordWrap
+                  text: "⚠ " + strings.t("removable.usbSlow").arg(Model.formatUsbSpeed(remCard.modelData.usbSpeedMbps))
+                  color: popup.warnCol
+                  font.family: Style.font.family
+                  font.pixelSize: Math.max(8, Style.font.caption - 2)
                 }
               }
 

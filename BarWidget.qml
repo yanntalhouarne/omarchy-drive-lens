@@ -22,7 +22,10 @@ BarWidget {
   readonly property int critTempC: Math.max(50, Math.min(95, Math.round(Number(setting("critTempC", 68)) || 68)))
   readonly property bool desktopNotifications: setting("desktopNotifications", false) === true
 
-  property var toolsInfo: ({ udisksctl: true, terminal: true })
+  property var toolsInfo: ({ udisksctl: true, terminal: true, udevadm: true })
+  property bool pendingRefresh: false
+  property int udevRetryCount: 0
+  property bool destroying: false
   property var removableList: []
   property var internalList: []
   property var networkList: []
@@ -149,7 +152,12 @@ BarWidget {
   }
 
   function refreshSnapshot() {
-    if (demoMode || snapshotProc.running) return
+    if (demoMode) return
+    if (snapshotProc.running) {
+      pendingRefresh = true
+      return
+    }
+    pendingRefresh = false
     loadingSnapshot = true
     snapshotProc.buf = ""
     snapshotProc.command = ["python3", "-B", helperPath, "snapshot"]
@@ -220,11 +228,42 @@ BarWidget {
   }
 
   Component.onDestruction: {
+    destroying = true
     snapshotWatchdog.stop()
     actionWatchdog.stop()
+    udevDebounceTimer.stop()
+    udevSettleTimer.stop()
+    udevRestartTimer.stop()
+    if (udevMonitor.running) udevMonitor.running = false
     if (snapshotProc.running) snapshotProc.running = false
     if (actionProc.running) actionProc.running = false
   }
+
+  // Instant USB / block-device hotplug detection via udevadm monitor
+  Process {
+    id: udevMonitor
+    running: !root.demoMode && !root.destroying && Boolean(root.toolsInfo && root.toolsInfo.udevadm !== false)
+    command: ["udevadm", "monitor", "--udev", "--subsystem-match=block"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        if (String(line).indexOf("UDEV") === 0) {
+          root.udevRetryCount = 0
+          udevDebounceTimer.restart()
+          udevSettleTimer.restart()
+        }
+      }
+    }
+    onExited: function() {
+      if (!root.demoMode && !root.destroying && Boolean(root.toolsInfo && root.toolsInfo.udevadm !== false) && root.udevRetryCount < 5) {
+        root.udevRetryCount += 1
+        udevRestartTimer.restart()
+      }
+    }
+  }
+
+  Timer { id: udevDebounceTimer; interval: 400; onTriggered: root.refreshSnapshot() }
+  Timer { id: udevSettleTimer; interval: 2400; onTriggered: root.refreshSnapshot() }
+  Timer { id: udevRestartTimer; interval: 8000; onTriggered: if (!root.demoMode && !root.destroying && Boolean(root.toolsInfo && root.toolsInfo.udevadm !== false) && !udevMonitor.running) udevMonitor.running = true }
 
   Timer {
     id: pollTimer
@@ -282,6 +321,10 @@ BarWidget {
         if (d && d.ok) root._applySnapshot(d)
         else if (d) root.lastError = String(d.error || strings.t("error.requestFailed"))
       } catch (e) {}
+      if (root.pendingRefresh && !root.destroying) {
+        root.pendingRefresh = false
+        root.refreshSnapshot()
+      }
     }
   }
 

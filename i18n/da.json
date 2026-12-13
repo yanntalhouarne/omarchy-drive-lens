@@ -22,6 +22,7 @@
   "removable.empty": "Ingen USB- eller flytbare drev tilsluttet.",
   "removable.unmounted": "Ikke monteret",
   "removable.readOnly": "RO",
+  "removable.usbSlow": "USB 3-drev kører ved USB 2-hastighed (%1) — sæt stikket i igen eller brug en USB 3-port.",
   "internal.empty": "Ingen interne blokenheder fundet.",
   "internal.noTemp": "N/A",
   "network.empty": "Ingen aktive SMB-, NFS- eller SSHFS-netværksmonteringer.",

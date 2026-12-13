@@ -22,6 +22,7 @@
   "removable.empty": "Nenhuma unidade USB ou removível conectada.",
   "removable.unmounted": "Desmontado",
   "removable.readOnly": "RO",
+  "removable.usbSlow": "Unidade USB 3 operando em velocidade USB 2 (%1) — reconecte ou use uma porta USB 3.",
   "internal.empty": "Nenhum dispositivo interno encontrado.",
   "internal.noTemp": "N/D",
   "network.empty": "Nenhuma montagem de rede SMB, NFS ou SSHFS ativa.",

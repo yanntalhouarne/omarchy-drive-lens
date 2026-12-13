@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.yanntalhouarne.drive-lens",
   "name": "DriveLens",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Yann Talhouarne",
   "license": "MIT",
   "description": "Unprivileged USB/removable drive safe-eject, live disk R/W throughput, NVMe/SATA thermal monitor, and SMB/NFS/SSHFS network mounts cockpit for Omarchy",
